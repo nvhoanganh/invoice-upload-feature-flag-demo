@@ -52,7 +52,7 @@ The context includes each registration kind once it is selected. The scan button
 ## Read the code
 
 - `src/App.jsx`: predefined options, both screens, and the scan handler. Comments explain the presentation gate, server check and cancellation of stale requests.
-- `src/useInvoiceFlag.js`: initializes one client on sign-in, calls `identify()` when the branch or either GSTIN changes, listens for live flag changes, and closes on sign-out. Pending/failed evaluations hide the button. Context changes are serialized to avoid stale results.
+- `src/useInvoiceFlag.js`: initializes one client on sign-in, calls `identify()` after sign-in and when the branch or either GSTIN changes, listens for live flag changes, and closes on sign-out. Pending/failed evaluations hide the button. Context changes are serialized to avoid stale results.
 - `src/scanInvoice.js`: sends the scan request; no client eligibility Boolean is transmitted.
 - `vite.config.js`: development proxy to Spring Boot.
 - `src/App.test.jsx`: mocked SDK/API tests for context mapping, live flag events, server approval/denial, network failure and stale response cancellation.

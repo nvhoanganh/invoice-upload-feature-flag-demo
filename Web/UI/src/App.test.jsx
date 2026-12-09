@@ -11,6 +11,7 @@ const sdk = vi.hoisted(() => ({
   override: null,
   listeners: new Set(),
   delay: null,
+  identify: vi.fn(),
   waitForInitialization: vi.fn(async () => {}),
   close: vi.fn(),
 }));
@@ -21,6 +22,7 @@ vi.mock("launchdarkly-js-client-sdk", () => ({
       waitForInitialization: sdk.waitForInitialization,
       close: sdk.close,
       identify: async (context) => {
+        sdk.identify(context);
         if (sdk.delay) await sdk.delay;
         sdk.context = context;
       },
@@ -90,6 +92,11 @@ test("login selects predefined user; missing consigner hides scan even if flag t
   await user.click(screen.getByRole("button", { name: /Continue/ }));
   await screen.findByText("Connected");
   expect(sdk.context.user.key).toBe("user-456");
+  expect(sdk.identify).toHaveBeenCalledExactlyOnceWith({
+    kind: "multi",
+    user: { key: "user-456" },
+    branch: { key: "branch-a" },
+  });
   expect(Array.from(screen.getByLabelText("Active branch").options, (option) => option.value))
     .toEqual(["branch-a", "branch-b", "branch-c"]);
   await user.selectOptions(screen.getByLabelText("Consignee GSTIN"), "reg-consignee-a");
@@ -104,6 +111,14 @@ test("eligible selection shows scan; branch and consignee changes hide it", asyn
   await enable(user);
   expect(sdk.context.gstin.key).toBe("reg-consignee-a");
   expect(sdk.context.consignerGstin.key).toBe("reg-consigner-b");
+  expect(sdk.identify).toHaveBeenCalledTimes(3);
+  expect(sdk.identify).toHaveBeenLastCalledWith({
+    kind: "multi",
+    user: { key: "user-123" },
+    branch: { key: "branch-a" },
+    gstin: { key: "reg-consignee-a" },
+    consignerGstin: { key: "reg-consigner-b" },
+  });
   await user.click(screen.getByRole("button", { name: /Scan Invoice/ }));
   await screen.findByText(/Server approved scan/);
   expect(fetch).toHaveBeenCalledWith(
@@ -115,6 +130,7 @@ test("eligible selection shows scan; branch and consignee changes hide it", asyn
   );
   await user.selectOptions(screen.getByLabelText("Active branch"), "branch-b");
   await waitFor(() => expect(sdk.context.branch.key).toBe("branch-b"));
+  expect(sdk.identify).toHaveBeenCalledTimes(4);
   expect(screen.queryByRole("button", { name: /Scan Invoice/ })).toBeNull();
   await user.selectOptions(screen.getByLabelText("Active branch"), "branch-a");
   await screen.findByRole("button", { name: /Scan Invoice/ });

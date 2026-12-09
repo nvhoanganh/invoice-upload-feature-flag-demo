@@ -46,9 +46,9 @@ export function useInvoiceFlag(context, hasRegistrations) {
     queue.current = queue.current
       .catch(() => {})
       .then(async () => {
-        if (!active) return;
         if (firstContext) await sdk.waitForInitialization(5);
-        else await sdk.identify(JSON.parse(signature));
+        if (client.current !== sdk || (!firstContext && !active)) return;
+        await sdk.identify(JSON.parse(signature));
         if (active) {
           readFlag();
           // Flag edits in LaunchDarkly update the button without reloading the page.
@@ -72,6 +72,7 @@ export function useInvoiceFlag(context, hasRegistrations) {
   useEffect(
     () => () => {
       client.current?.close();
+      client.current = null;
     },
     [],
   );
