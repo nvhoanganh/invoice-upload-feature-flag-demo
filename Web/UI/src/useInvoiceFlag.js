@@ -6,7 +6,7 @@ import * as LDClient from "launchdarkly-js-client-sdk";
  * Every selection is identified with a fresh multi-context; false is the safe fallback.
  * The server independently validates the scan when the button is clicked.
  */
-export function useInvoiceFlag(context, hasConsignee) {
+export function useInvoiceFlag(context, hasRegistrations) {
   const client = useRef(null);
   const queue = useRef(Promise.resolve());
   const [result, setResult] = useState({
@@ -35,7 +35,7 @@ export function useInvoiceFlag(context, hasConsignee) {
       const detail = sdk.variationDetail("upload-invoice", false);
       setResult({
         signature,
-        allowed: hasConsignee && detail.value === true,
+        allowed: hasRegistrations && detail.value === true,
         status:
           detail.reason?.kind === "ERROR"
             ? `Flag unavailable: ${detail.reason.errorKind}`
@@ -67,7 +67,7 @@ export function useInvoiceFlag(context, hasConsignee) {
       active = false;
       sdk.off("change:upload-invoice", readFlag);
     };
-  }, [signature, hasConsignee, clientSideId]);
+  }, [signature, hasRegistrations, clientSideId]);
 
   useEffect(
     () => () => {

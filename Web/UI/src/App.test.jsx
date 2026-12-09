@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render, screen, waitFor, cleanup, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import App from "./App";
 
 const sdk = vi.hoisted(() => ({
@@ -57,9 +58,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
-async function login() {
+async function login(userKey = "user-123") {
   const user = userEvent.setup();
-  render(<App />);
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  await user.selectOptions(screen.getByLabelText("Staff member"), userKey);
   await user.click(screen.getByRole("button", { name: /Continue/ }));
   return user;
 }
@@ -68,28 +74,40 @@ async function enable(user) {
     screen.getByLabelText("Consignee GSTIN"),
     "reg-consignee-a",
   );
+  await user.selectOptions(screen.getByLabelText("Consigner GSTIN"), "reg-consigner-b");
   await screen.findByRole("button", { name: /Scan Invoice/ });
 }
 
-test("login selects predefined user; missing consignee hides scan even if flag true", async () => {
+test("login selects predefined user; missing consigner hides scan even if flag true", async () => {
   sdk.override = true;
   const user = userEvent.setup();
-  render(<App />);
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
   await user.selectOptions(screen.getByLabelText("Staff member"), "user-456");
   await user.click(screen.getByRole("button", { name: /Continue/ }));
   await screen.findByText("Connected");
   expect(sdk.context.user.key).toBe("user-456");
+  expect(Array.from(screen.getByLabelText("Active branch").options, (option) => option.value))
+    .toEqual(["branch-a", "branch-b", "branch-c"]);
+  await user.selectOptions(screen.getByLabelText("Consignee GSTIN"), "reg-consignee-a");
+  await waitFor(() => expect(sdk.context.gstin?.key).toBe("reg-consignee-a"));
   expect(screen.queryByRole("button", { name: /Scan Invoice/ })).toBeNull();
 });
 
 test("eligible selection shows scan; branch and consignee changes hide it", async () => {
   const user = await login();
+  expect(Array.from(screen.getByLabelText("Active branch").options, (option) => option.value))
+    .toEqual(["branch-a", "branch-b"]);
   await enable(user);
   expect(sdk.context.gstin.key).toBe("reg-consignee-a");
+  expect(sdk.context.consignerGstin.key).toBe("reg-consigner-b");
   await user.click(screen.getByRole("button", { name: /Scan Invoice/ }));
   await screen.findByText(/Server approved scan/);
   expect(fetch).toHaveBeenCalledWith(
-    "/ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a",
+    "/ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-b",
     expect.objectContaining({
       method: "POST",
       headers: { userID: "user-123", BranchID: "branch-a" },
@@ -109,7 +127,7 @@ test("eligible selection shows scan; branch and consignee changes hide it", asyn
 });
 
 test("pending context updates hide old eligibility and newest selection wins", async () => {
-  const user = await login();
+  const user = await login("user-456");
   await enable(user);
   let finish;
   sdk.delay = new Promise((resolve) => {

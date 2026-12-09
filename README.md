@@ -4,20 +4,41 @@ This README covers the Java API. The [React UI](Web/UI/README.md) uses a client-
 
 Spring Boot 3.4 / Java 17+ backend with stateless eligibility and scan-validation endpoints. Supply your LaunchDarkly server SDK key and create the `upload-invoice` Boolean flag in the same environment.
 
-## Run
+## Run locally from the VS Code terminal
+
+Open the repository folder in VS Code. Choose **Terminal → New Terminal** and start each service in its own terminal. The commands below use Bash or Zsh.
+
+### Terminal 1 · Java API
+
+Use Java 17 or newer. If VS Code's terminal cannot find Java, set `JAVA_HOME` to your installed JDK in the root `.env` or export it in the terminal. The launcher adds the JDK to its `PATH`.
+
+Set `LAUNCHDARKLY_SDK_KEY` in the root `.env` as a shell assignment or export it in your current terminal. From the repository root, run:
 
 ```sh
-git clone https://github.com/nvhoanganh/invoice-upload-feature-flag-demo.git
-cd invoice-upload-feature-flag-demo
-# Use Java 17+. On macOS with Homebrew Java 17:
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17
-export PATH="$JAVA_HOME/bin:$PATH"
-export LAUNCHDARKLY_SDK_KEY="<your-test-environment-sdk-key>"
-./mvnw package
-java -jar target/invoice-upload-feature-flag-demo-1.0.0.jar
+./runbackend.sh
 ```
 
-The Maven launcher downloads Maven and verifies its published checksum. The app listens on `127.0.0.1:8080`; use `PORT` to change it. Missing SDK key fails startup. Never commit the key.
+The Maven wrapper downloads Maven and the build dependencies. The API listens on port `8080`. Use [invoice-api.rest](invoice-api.rest) with the VS Code REST Client extension to send sample requests.
+
+### Terminal 2 · React frontend
+
+Use Node.js 22.12+ (22 LTS) or 24+ (24 LTS). From the repository root, run:
+
+```sh
+[ -f Web/UI/.env ] || cp Web/UI/.env.example Web/UI/.env
+```
+
+Set `VITE_LAUNCHDARKLY_CLIENT_SIDE_ID` in `Web/UI/.env` to the public client-side ID from the same LaunchDarkly environment as the backend SDK key. Then run:
+
+From the repository root, run:
+
+```sh
+./runbfrontend.sh
+```
+
+The script installs the frontend dependencies if Vite is missing. Open [Invoice Desk](http://127.0.0.1:5173/) using the URL printed by Vite if it chooses a different port. Vite forwards scan requests to the Java API. Keep the server SDK key in the root `.env`.
+
+Press **Ctrl+C** in each terminal to stop its service.
 
 ## Endpoint
 
