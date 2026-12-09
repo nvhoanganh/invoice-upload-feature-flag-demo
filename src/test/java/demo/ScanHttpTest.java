@@ -29,7 +29,7 @@ class ScanHttpTest {
     HttpHeaders headers = new HttpHeaders();
     headers.set("userID", "user-123");
     headers.set("BranchID", "branch-a");
-    String path = "/ScanInvoice?consignmentID=consignment-a";
+    String path = "/ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a";
     var request = new HttpEntity<Void>(headers);
     var first = http.exchange(path, HttpMethod.POST, request, JsonNode.class);
     assertEquals(HttpStatus.OK, first.getStatusCode());

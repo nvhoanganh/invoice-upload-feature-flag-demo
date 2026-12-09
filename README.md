@@ -41,29 +41,23 @@ Example responses, determined by your flag configuration:
 
 `reason` is the SDK's structured evaluation reason. Other kinds include `OFF`, `TARGET_MATCH`, `PREREQUISITE_FAILED` and `ERROR`. For errors, the Boolean fallback is false and the reason includes `errorKind`, such as `FLAG_NOT_FOUND` or `CLIENT_NOT_READY`. HTTP 200 indicates an evaluation response, including SDK error fallbacks. Missing or blank inputs return HTTP 400.
 
-All four inputs are required. Header names are case insensitive; query parameter names are exactly `consigneeGstIN` and `consignerGstIN`. This demo assumes the caller supplies trusted identity headers. It performs no sign-in or session handling. The scan action resolves registration keys from a small synthetic consignment map; no files are uploaded. A production gateway must authenticate callers and supply trusted headers.
+All four inputs are required. Header names are case insensitive; query parameter names are exactly `consigneeGstIN` and `consignerGstIN`. This demo assumes the caller supplies trusted identity headers. It performs no sign-in or session handling. The scan action uses the supplied registration keys and simulates the scan. A production gateway must authenticate callers and supply trusted headers.
 
 ## Scan action used by the UI
 
 ```sh
-curl -i -X POST 'http://127.0.0.1:8080/ScanInvoice?consignmentID=consignment-a' \
+curl -i -X POST 'http://127.0.0.1:8080/ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a' \
   -H 'userID: user-123' -H 'BranchID: branch-a'
 ```
 
-The frontend sends only user/branch headers and `consignmentID`. The server resolves both registration keys from the synthetic map in `App.java`, then calls its own `boolVariationDetail` every time. A client-side true result is never accepted as authorization. The request does not create a session.
-
-| Consignment ID | Consignee registration | Consigner registration |
-| --- | --- | --- |
-| consignment-a | reg-consignee-a | reg-consigner-a |
-| consignment-b | reg-consignee-b | reg-consigner-a |
-| consignment-c | reg-consignee-c | reg-consigner-b |
+The frontend sends the identity headers and both registration keys. The server calls its own `boolVariationDetail` for each scan request.
 
 - 200: `{"accepted":true,"reason":{...}}`; simulated scan accepted.
-- 403: `{"accepted":false,"reason":{...}}`; flag denies the action.
+- 403: `{"accepted":false,"reason":{...}}`; flag denies the action or returns a `FALLTHROUGH` reason.
 - 503: `{"accepted":false,"reason":{"kind":"ERROR",...}}`; SDK could not evaluate.
-- 400: missing/blank required input; 404: unknown consignment.
+- 400: missing/blank required input.
 
-Replace the map with an authorized consignment/booking lookup in a real integration. This demonstration trusts caller identity headers, as requested; it does not authenticate the caller or establish branch/consignment ownership. Those checks belong to the production identity/gateway and data layer.
+In an integrated application, validate that the caller is authorized to use the supplied registration keys.
 
 ## Contexts and flag configuration
 
@@ -91,8 +85,8 @@ Change either query parameter or either header and call again to get a fresh eva
 ## Code and verification
 
 - `LaunchDarklyConfig.java`: creates the SDK client from `LAUNCHDARKLY_SDK_KEY`.
-- `App.java`: both endpoints, commented consignment lookup, input validation, multi-context, and server SDK evaluation.
-- `AppTest.java`: controller tests with a mocked SDK, covering context mapping, repeated scan checks, forged input, SDK errors and invalid consignments. No credentials required for tests.
+- `App.java`: both endpoints, input validation, multi-context, and server SDK evaluation.
+- `AppTest.java`: controller tests with a mocked SDK, covering context mapping, repeated scan checks, forged input, SDK errors and missing or blank inputs. No credentials required for tests.
 - `ScanHttpTest.java`: runs the scan contract against an embedded HTTP server, verifying that an earlier approval cannot bypass a later denial. LaunchDarkly is mocked.
 
 ```sh

@@ -1,0 +1,28 @@
+@baseUrl = http://127.0.0.1:8080
+@userId = user-123
+@branchId = branch-a
+
+### Check eligibility for Central Branch and Acme Distribution (200, true)
+GET {{baseUrl}}/CanUploadInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a
+userID: {{userId}}
+BranchID: {{branchId}}
+
+### Check eligibility for Central Branch and Northstar Retail (200, false)
+GET {{baseUrl}}/CanUploadInvoice?consigneeGstIN=reg-consignee-b&consignerGstIN=reg-consigner-a
+userID: {{userId}}
+BranchID: {{branchId}}
+
+### Scan the eligible Acme consignment (200)
+POST {{baseUrl}}/ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a
+userID: {{userId}}
+BranchID: {{branchId}}
+
+### Reject the ineligible Northstar scan (403)
+POST {{baseUrl}}/ScanInvoice?consigneeGstIN=reg-consignee-b&consignerGstIN=reg-consigner-a
+userID: {{userId}}
+BranchID: {{branchId}}
+
+### Reject the ineligible Northstar scan (403)
+POST {{baseUrl}}/ScanInvoice?consigneeGstIN=some$GstIN=reg-consigner-a&consignerGstIN=20
+userID: {{userId}}
+BranchID: {{branchId}}

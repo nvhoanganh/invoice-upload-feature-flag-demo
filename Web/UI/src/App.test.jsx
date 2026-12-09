@@ -89,7 +89,7 @@ test("eligible selection shows scan; branch and consignee changes hide it", asyn
   await user.click(screen.getByRole("button", { name: /Scan Invoice/ }));
   await screen.findByText(/Server approved scan/);
   expect(fetch).toHaveBeenCalledWith(
-    "/ScanInvoice?consignmentID=consignment-a",
+    "/ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a",
     expect.objectContaining({
       method: "POST",
       headers: { userID: "user-123", BranchID: "branch-a" },

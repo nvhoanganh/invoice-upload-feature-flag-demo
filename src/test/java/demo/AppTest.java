@@ -90,17 +90,17 @@ class AppTest {
   }
 
   @Test
-  void scanResolvesConsignmentAndRechecksEveryCall() throws Exception {
+  void scanUsesSubmittedRegistrationsAndRechecksEveryCall() throws Exception {
     when(client.boolVariationDetail(eq("upload-invoice"), any(), eq(false)))
         .thenReturn(EvaluationDetail.fromValue(true, 1, EvaluationReason.ruleMatch(0, "rule-a")))
-        .thenReturn(EvaluationDetail.fromValue(false, 0, EvaluationReason.fallthrough()));
+        .thenReturn(EvaluationDetail.fromValue(true, 0, EvaluationReason.fallthrough()));
     var request =
         post("/ScanInvoice")
             .header("userID", "user-123")
             .header("BranchID", "branch-a")
-            .param("consignmentID", "consignment-a")
-            .param("canUploadInvoice", "true")
-            .param("consigneeGstIN", "forged");
+            .param("consigneeGstIN", "reg-consignee-a")
+            .param("consignerGstIN", "reg-consigner-a")
+            .param("canUploadInvoice", "true");
     http.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.accepted").value(true));
     http.perform(request)
         .andExpect(status().isForbidden())
@@ -125,27 +125,32 @@ class AppTest {
             post("/ScanInvoice")
                 .header("userID", "u")
                 .header("BranchID", "b")
-                .param("consignmentID", "consignment-a"))
+                .param("consigneeGstIN", "reg-consignee-a")
+                .param("consignerGstIN", "reg-consigner-a"))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.accepted").value(false))
         .andExpect(jsonPath("$.reason.errorKind").value("CLIENT_NOT_READY"));
   }
 
   @Test
-  void scanRejectsMissingIdentityAndUnknownOrBlankConsignment() throws Exception {
-    http.perform(post("/ScanInvoice").param("consignmentID", "consignment-a"))
+  void scanRejectsMissingIdentityAndMissingOrBlankRegistrations() throws Exception {
+    http.perform(
+            post("/ScanInvoice")
+                .param("consigneeGstIN", "reg-consignee-a")
+                .param("consignerGstIN", "reg-consigner-a"))
         .andExpect(status().isBadRequest());
     http.perform(
             post("/ScanInvoice")
                 .header("userID", "u")
                 .header("BranchID", "b")
-                .param("consignmentID", "unknown"))
-        .andExpect(status().isNotFound());
+                .param("consigneeGstIN", "reg-consignee-a"))
+        .andExpect(status().isBadRequest());
     http.perform(
             post("/ScanInvoice")
                 .header("userID", "u")
                 .header("BranchID", "b")
-                .param("consignmentID", " "))
+                .param("consigneeGstIN", " ")
+                .param("consignerGstIN", "reg-consigner-a"))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(client);
   }

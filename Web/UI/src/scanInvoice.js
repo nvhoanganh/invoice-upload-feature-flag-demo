@@ -2,8 +2,11 @@
  * Request the server's final scan decision. Never send a client-side eligibility Boolean.
  * Vite proxies this relative URL to Spring Boot in development, avoiding CORS setup.
  */
-export async function scanInvoice(userId, branchId, consignmentId, signal) {
-  const query = new URLSearchParams({ consignmentID: consignmentId });
+export async function scanInvoice(userId, branchId, consigneeGstin, consignerGstin, signal) {
+  const query = new URLSearchParams({
+    consigneeGstIN: consigneeGstin,
+    consignerGstIN: consignerGstin,
+  });
   const response = await fetch(`/ScanInvoice?${query}`, {
     method: "POST",
     headers: { userID: userId, BranchID: branchId },

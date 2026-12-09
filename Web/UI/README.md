@@ -27,7 +27,7 @@ Vite forwards `/ScanInvoice` to `http://127.0.0.1:8080`. Set `INVOICE_API_TARGET
 1. Pick Alex Morgan (`user-123`) or Sam Taylor (`user-456`), then Continue. This is a demo user selector, not authentication.
 2. Switch between Central (`branch-a`), North (`branch-b`) and West (`branch-c`) branches in the header.
 3. Select Acme (`reg-consignee-a`), Northstar (`reg-consignee-b`) or Cedar (`reg-consignee-c`) as the consignee GSTIN. All values are synthetic opaque keys.
-4. **Scan Invoice** appears only when a consignee is selected and LaunchDarkly's Boolean flag `upload-invoice` returns true. Clicking calls `POST /ScanInvoice` with identity headers and the selected consignment ID. Only a server approval completes the simulated scan; no camera or upload is used.
+4. **Scan Invoice** appears only when a consignee is selected and LaunchDarkly's Boolean flag `upload-invoice` returns true. Clicking calls `POST /ScanInvoice` with identity headers and both demo registration keys. Only a server approval completes the simulated scan; no camera or upload is used.
 
 ## Flag setup
 
@@ -46,7 +46,7 @@ The multi-context contains:
 }
 ```
 
-Before consignee selection, `gstin` is omitted and the button is always hidden. The frontend has no consigner input. Its selected consignee maps to a stored consignment used by the backend action. The existing four-input `GET /CanUploadInvoice` example remains available separately.
+Before consignee selection, `gstin` is omitted and the button is always hidden. The frontend has no consigner input. Each consignee option supplies both synthetic registration keys for the scan request. The existing four-input `GET /CanUploadInvoice` example remains available separately.
 
 ## Read the code
 
@@ -65,18 +65,16 @@ Tests use a mocked SDK; they do not prove your live targeting configuration. Wit
 
 ## Request contract
 
-| Consignee selected in UI | `consignmentID` sent | Server-resolved consignee / consigner |
+| Consignee selected in UI | `consigneeGstIN` | `consignerGstIN` |
 | --- | --- | --- |
-| Acme | `consignment-a` | `reg-consignee-a` / `reg-consigner-a` |
-| Northstar | `consignment-b` | `reg-consignee-b` / `reg-consigner-a` |
-| Cedar | `consignment-c` | `reg-consignee-c` / `reg-consigner-b` |
-
-These are synthetic fixtures, not real consignment or GSTIN values. A consignment ID identifies a stored shipment; it is distinct from its consignee registration.
+| Acme | `reg-consignee-a` | `reg-consigner-a` |
+| Northstar | `reg-consignee-b` | `reg-consigner-a` |
+| Cedar | `reg-consignee-c` | `reg-consigner-b` |
 
 ```http
-POST /ScanInvoice?consignmentID=consignment-a
+POST /ScanInvoice?consigneeGstIN=reg-consignee-a&consignerGstIN=reg-consigner-a
 userID: user-123
 BranchID: branch-a
 ```
 
-A fresh server SDK evaluation of `upload-invoice` returns `200 {"accepted":true,"reason":{...}}`, or `403 {"accepted":false,"reason":{...}}` when denied. SDK evaluation errors return 503, and unknown consignments return 404. The UI also blocks on network failures and ignores responses after a selection change/sign-out.
+A fresh server SDK evaluation of `upload-invoice` returns `200 {"accepted":true,"reason":{...}}`, or `403 {"accepted":false,"reason":{...}}` when denied or when the evaluation reason is `FALLTHROUGH`. SDK evaluation errors return 503. The UI also blocks on network failures and ignores responses after a selection change/sign-out.

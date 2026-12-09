@@ -16,17 +16,17 @@ const branches = [
 const consignees = [
   {
     key: "reg-consignee-a",
-    consignmentId: "consignment-a",
+    consignerGstin: "reg-consigner-a",
     name: "Acme Distribution",
   },
   {
     key: "reg-consignee-b",
-    consignmentId: "consignment-b",
+    consignerGstin: "reg-consigner-a",
     name: "Northstar Retail",
   },
   {
     key: "reg-consignee-c",
-    consignmentId: "consignment-c",
+    consignerGstin: "reg-consigner-b",
     name: "Cedar Trading",
   },
 ];
@@ -103,11 +103,12 @@ function Workspace({ user, onSignOut }) {
     setChecking(true);
     setMessage("");
     try {
-      // Only IDs are sent. The backend resolves registrations and evaluates its own SDK.
+      // The backend evaluates the submitted registrations with its own SDK.
       const result = await scanInvoice(
         user.key,
         branch,
-        selected.consignmentId,
+        selected.key,
+        selected.consignerGstin,
         controller.signal,
       );
       if (!controller.signal.aborted) {

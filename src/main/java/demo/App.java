@@ -7,7 +7,6 @@ import com.launchdarkly.sdk.EvaluationDetail;
 import com.launchdarkly.sdk.LDContext;
 import com.launchdarkly.sdk.json.JsonSerialization;
 import com.launchdarkly.sdk.server.LDClient;
-import java.util.Map;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.HttpStatus;
@@ -38,11 +37,17 @@ public class App {
 
   /** Standalone eligibility example: caller supplies both registration keys explicitly. */
   @GetMapping("/CanUploadInvoice")
-  public InvoiceEligibility canUploadInvoice(
+  public InvoiceEligibility getInvoiceEligibility(
       @RequestHeader("userID") String userId,
       @RequestHeader("BranchID") String branchId,
       @RequestParam("consigneeGstIN") String consigneeGstin,
       @RequestParam("consignerGstIN") String consignerGstin)
+      throws JsonProcessingException {
+    return canUploadInvoice(userId, branchId, consigneeGstin, consignerGstin);
+  }
+
+  private InvoiceEligibility canUploadInvoice(
+      String userId, String branchId, String consigneeGstin, String consignerGstin)
       throws JsonProcessingException {
     requireValue("userID", userId);
     requireValue("BranchID", branchId);
@@ -66,16 +71,6 @@ public class App {
     return new InvoiceEligibility(detail.getValue(), reason);
   }
 
-  // Synthetic stored consignments: the browser supplies an ID, never authoritative GSTINs.
-  // Replace this lookup with your booking/consignment repository in an integrated application.
-  private record Consignment(String consigneeGstin, String consignerGstin) {}
-
-  private static final Map<String, Consignment> CONSIGNMENTS =
-      Map.of(
-          "consignment-a", new Consignment("reg-consignee-a", "reg-consigner-a"),
-          "consignment-b", new Consignment("reg-consignee-b", "reg-consigner-a"),
-          "consignment-c", new Consignment("reg-consignee-c", "reg-consigner-b"));
-
   public record ScanResult(boolean accepted, JsonNode reason) {}
 
   /** Final server check when the user clicks Scan Invoice. No client flag result is trusted. */
@@ -83,23 +78,16 @@ public class App {
   public ResponseEntity<ScanResult> scanInvoice(
       @RequestHeader("userID") String userId,
       @RequestHeader("BranchID") String branchId,
-      @RequestParam("consignmentID") String consignmentId)
+      @RequestParam("consigneeGstIN") String consigneeGstin,
+      @RequestParam("consignerGstIN") String consignerGstin)
       throws JsonProcessingException {
-    requireValue("consignmentID", consignmentId);
-    Consignment consignment = CONSIGNMENTS.get(consignmentId);
-    if (consignment == null) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown consignmentID");
-    }
-
-    // Re-evaluate now: the client may have a stale true value or a modified UI.
-    InvoiceEligibility decision =
-        canUploadInvoice(
-            userId, branchId, consignment.consigneeGstin(), consignment.consignerGstin());
-    if ("ERROR".equals(decision.reason().path("kind").asText())) {
+    InvoiceEligibility decision = canUploadInvoice(userId, branchId, consigneeGstin, consignerGstin);
+    String reasonKind = decision.reason().path("kind").asText();
+    if ("ERROR".equals(reasonKind)) {
       return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
           .body(new ScanResult(false, decision.reason()));
     }
-    if (!decision.canUploadInvoice()) {
+    if (!decision.canUploadInvoice() || "FALLTHROUGH".equals(reasonKind)) {
       return ResponseEntity.status(HttpStatus.FORBIDDEN)
           .body(new ScanResult(false, decision.reason()));
     }
