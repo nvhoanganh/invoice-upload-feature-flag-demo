@@ -1,92 +1,79 @@
 # Invoice upload feature flag demo
 
-Synthetic backend demonstration of branch and consignee registration targeting. Spring Boot 3.4.13, Java 17+, LaunchDarkly Java server SDK 7.19.2. No live project changes are made by this project.
+Spring Boot 3.4 / Java 17+ backend with one stateless endpoint. Supply your LaunchDarkly server SDK key and create the `upload-invoice` Boolean flag in the same environment.
 
 ## Run
 
 ```sh
 git clone https://github.com/nvhoanganh/invoice-upload-feature-flag-demo.git
 cd invoice-upload-feature-flag-demo
-# macOS with Homebrew Java 17 (otherwise use your Java 17+ installation):
+# Use Java 17+. On macOS with Homebrew Java 17:
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export PATH="$JAVA_HOME/bin:$PATH"
-./mvnw package
 export LAUNCHDARKLY_SDK_KEY="<your-test-environment-sdk-key>"
+./mvnw package
 java -jar target/invoice-upload-feature-flag-demo-1.0.0.jar
 ```
 
-The small Maven launcher downloads Maven 3.9.9 from Maven Central into a temporary cache and verifies its published SHA-512 checksum. Initial build requires internet for dependencies. The app connects to LaunchDarkly using `LAUNCHDARKLY_SDK_KEY`. Configure the flag below in the same environment as the key. Bound to **127.0.0.1:8080**; set `PORT` to change it.
+The Maven launcher downloads Maven and verifies its published checksum. The app listens on `127.0.0.1:8080`; use `PORT` to change it. Missing SDK key fails startup. Never commit the key.
 
-## Show the flow
-
-Use a dedicated cookie jar (contains the demo session):
+## Endpoint
 
 ```sh
-curl -s -c /tmp/invoice-upload.cookies -H 'Content-Type: application/json' \
-  -d '{"userId":"staff-a"}' http://127.0.0.1:8080/session
-curl -s -b /tmp/invoice-upload.cookies http://127.0.0.1:8080/bookings/booking-a
-# No consignee: canUploadInvoice=false
-curl -s -b /tmp/invoice-upload.cookies -X PUT -H 'Content-Type: application/json' \
-  -d '{"consigneeId":"consignee-a"}' http://127.0.0.1:8080/bookings/booking-a/consignee
-# Eligible branch-a + consignee-a: canUploadInvoice=true
-curl -s -b /tmp/invoice-upload.cookies -X POST http://127.0.0.1:8080/bookings/booking-a/invoice
-curl -s -b /tmp/invoice-upload.cookies -X PUT -H 'Content-Type: application/json' \
-  -d '{"branchId":"branch-b"}' http://127.0.0.1:8080/session/branch
-curl -s -b /tmp/invoice-upload.cookies http://127.0.0.1:8080/bookings/booking-a
-# canUploadInvoice=false: UI would hide the upload option after fetching this response
-curl -i -b /tmp/invoice-upload.cookies -X POST http://127.0.0.1:8080/bookings/booking-a/invoice
-# 403: upload re-evaluates current server selection, regardless of earlier eligibility
+curl -sG http://127.0.0.1:8080/CanUploadInvoice \
+  -H 'userID: user-123' \
+  -H 'BranchID: branch-a' \
+  --data-urlencode 'consigneeGstIN=reg-consignee-a' \
+  --data-urlencode 'consignerGstIN=reg-consigner-a'
 ```
 
-Switch back to branch-a then select consignee-b for the ineligible registration case. Select `{"consigneeId":null}` to clear the destination. No page is included; curl is the demo entry point.
+Example responses, determined by your flag configuration:
 
-## Identity and authorization fixtures
-
-| Staff | Default / assigned branches | Booking |
-| --- | --- | --- |
-| staff-a | branch-a / branch-a, branch-b, branch-c | booking-a, accessible only in branch-a or branch-b |
-| staff-b | branch-b / branch-b | booking-b, accessible only in branch-b |
-
-Both bookings allow consignee-a and consignee-b. Their registrations are server-resolved opaque keys `reg-opaque-a` (eligible) and `reg-opaque-b` (ineligible). These represent **consignee GST registrations**, not branch identifiers and not real GSTINs.
-
-`POST /session` is an intentionally passwordless synthetic staff selector for local demonstrations, **not production authentication**. It creates a new server-side session and resets selections; later endpoints trust only that session. They do not accept user identity from headers or request fields. Branch membership and booking ownership/branch access are checked on every booking operation. Unknown consignees are rejected; no authoritative GSTIN or eligibility field is accepted from the client. Upload is simulated and stores no file.
-
-Loopback binding and SameSite=Strict cookies keep this a local demo. Production requires real authentication/SSO, CSRF protection, secure cookies/TLS, persistent booking state, concurrency handling, upload validation and storage. Do not expose this demo publicly.
-
-## LaunchDarkly rule
-
-There is one shared `LDClient` Spring bean, closed on shutdown. Each check with a selected consignee builds a multi-context with exact kinds **user**, **branch**, **gstin**, then calls:
-
-```java
-client.boolVariation("upload-invoice", context, false);
+```json
+{"canUploadInvoice":true,"reason":{"kind":"RULE_MATCH","ruleIndex":0,"ruleId":"your-rule-id"}}
 ```
 
-No per-request `identify()` is used. Without a selected consignee the result is false before evaluation.
+```json
+{"canUploadInvoice":false,"reason":{"kind":"FALLTHROUGH"}}
+```
 
-In a **test** environment, manually configure a Boolean flag `upload-invoice` with:
+`reason` is the SDK's structured evaluation reason. Other kinds include `OFF`, `TARGET_MATCH`, `PREREQUISITE_FAILED` and `ERROR`. For errors, the Boolean fallback is false and the reason includes `errorKind`, such as `FLAG_NOT_FOUND` or `CLIENT_NOT_READY`. HTTP 200 indicates an evaluation response, including SDK error fallbacks. Missing or blank inputs return HTTP 400.
 
-1. Segment `eligible-branch`: include branch-kind key `branch-a`.
-2. Segment `eligible-gstin`: include gstin-kind key `reg-opaque-a`.
-3. **One flag rule with two AND clauses**: branch context is in `eligible-branch` **AND** gstin context is in `eligible-gstin`; serve true.
-4. Default/fallthrough false; off variation false. Enable targeting to exercise the rule. No other true rules or individual targeting overrides.
+All four inputs are required. Header names are case insensitive; query parameter names are exactly `consigneeGstIN` and `consignerGstIN`. This demo assumes the caller supplies trusted identity headers. It performs no sign-in, session handling, booking lookup, or uploads. A production gateway must authenticate callers and supply trusted headers.
 
-Staff identity is included for association; access authorization remains server code, independent of the flag. The SDK sends synthetic context/evaluation events to the environment selected by your SDK key. Missing key fails startup; missing flag or evaluation failure returns false. Never commit an SDK key.
+## Contexts and flag configuration
 
-## Read the code
+Every request builds one multi-context:
 
-- `LaunchDarklyConfig.java`: creates the single SDK client from the environment variable.
-- `InvoiceEligibility.java`: builds the user/branch/gstin context and evaluates `upload-invoice`.
-- `App.java`: synthetic staff and bookings, session handling, selection validation and HTTP endpoints. Both the booking response and upload endpoint use the same eligibility check.
+| Context kind | Context key comes from |
+| --- | --- |
+| `user` | `userID` header |
+| `branch` | `BranchID` header |
+| `gstin` | `consigneeGstIN` query parameter |
+| `consignerGstin` | `consignerGstIN` query parameter |
 
-## HTTP verification
+The consignee keeps the `gstin` kind from the original eligibility example. The consigner has a separate kind so the two registrations cannot overwrite each other. Both are available for targeting; the following rule uses the consignee only.
 
-With the app running and your flag configured exactly as above:
+Create the flag yourself:
+
+1. Boolean flag key `upload-invoice`.
+2. Segment `eligible-branch`: branch context key `branch-a`.
+3. Segment `eligible-gstin`: gstin context key `reg-consignee-a`.
+4. One rule requiring **both** branch membership in `eligible-branch` **AND** gstin membership in `eligible-gstin`; serve true.
+5. Default/fallthrough false and off variation false. Enable targeting. Avoid other overrides when trying this example.
+
+Change either query parameter or either header and call again to get a fresh evaluation. There is one shared `LDClient`, closed on shutdown, and no per-request `identify()`.
+
+## Code and verification
+
+- `LaunchDarklyConfig.java`: creates the SDK client from `LAUNCHDARKLY_SDK_KEY`.
+- `App.java`: the endpoint, input validation, multi-context and `boolVariationDetail` call.
+- `AppTest.java`: HTTP controller tests with a mocked SDK, covering inputs, context mapping and reason serialization. No credentials or network connection required for tests.
 
 ```sh
-python3 scripts/http-check.py
-# Alternate port: BASE_URL=http://127.0.0.1:18080 python3 scripts/http-check.py
+./mvnw test
 ```
 
-Checks positive upload, all branch/registration combinations, missing selection, switching eligibility off, upload recheck with forged eligibility/GSTIN fields, unknown staff, unauthenticated access, unauthorized branch, booking ownership, booking branch restrictions, invalid consignee, missing booking and selection reset after re-login. The positive cases depend on your flag configuration. The connected flag path has not been verified with a live SDK key.
+Live flag evaluation requires your key and flag configuration; it has not been verified against a live environment. Use synthetic registration values for demonstrations. The SDK sends context/evaluation events to your LaunchDarkly environment.
 
-Official references: [Java server SDK](https://launchdarkly.com/docs/sdk/server-side/java), [context configuration](https://launchdarkly.com/docs/sdk/features/context-config#java).
+References: [Java server SDK](https://launchdarkly.com/docs/sdk/server-side/java), [evaluation details](https://launchdarkly.github.io/java-core/lib/sdk/server/com/launchdarkly/sdk/EvaluationDetail.html).
