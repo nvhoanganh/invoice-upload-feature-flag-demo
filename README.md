@@ -1,18 +1,18 @@
-# Safexpress invoice upload: backend PoC
+# Invoice upload feature flag demo
 
-Synthetic backend demonstration, separate from the TnD migration. Spring Boot 3.4.13, Java 17+, LaunchDarkly Java server SDK 7.19.2. No live project changes are made by this project.
+Synthetic backend demonstration of branch and consignee registration targeting. Spring Boot 3.4.13, Java 17+, LaunchDarkly Java server SDK 7.19.2. No live project changes are made by this project.
 
 ## Run
 
 ```sh
-git clone https://github.com/nvhoanganh/safexpress-invoice-demo.git
-cd safexpress-invoice-demo
+git clone https://github.com/nvhoanganh/invoice-upload-feature-flag-demo.git
+cd invoice-upload-feature-flag-demo
 # macOS with Homebrew Java 17 (otherwise use your Java 17+ installation):
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export PATH="$JAVA_HOME/bin:$PATH"
 ./mvnw package
 export LAUNCHDARKLY_SDK_KEY="<your-test-environment-sdk-key>"
-java -jar target/safexpress-invoice-demo-1.0.0.jar
+java -jar target/invoice-upload-feature-flag-demo-1.0.0.jar
 ```
 
 The small Maven launcher downloads Maven 3.9.9 from Maven Central into a temporary cache and verifies its published SHA-512 checksum. Initial build requires internet for dependencies. The app connects to LaunchDarkly using `LAUNCHDARKLY_SDK_KEY`. Configure the flag below in the same environment as the key. Bound to **127.0.0.1:8080**; set `PORT` to change it.
@@ -22,19 +22,19 @@ The small Maven launcher downloads Maven 3.9.9 from Maven Central into a tempora
 Use a dedicated cookie jar (contains the demo session):
 
 ```sh
-curl -s -c /tmp/safexpress.cookies -H 'Content-Type: application/json' \
+curl -s -c /tmp/invoice-upload.cookies -H 'Content-Type: application/json' \
   -d '{"userId":"staff-a"}' http://127.0.0.1:8080/session
-curl -s -b /tmp/safexpress.cookies http://127.0.0.1:8080/bookings/booking-a
+curl -s -b /tmp/invoice-upload.cookies http://127.0.0.1:8080/bookings/booking-a
 # No consignee: canUploadInvoice=false
-curl -s -b /tmp/safexpress.cookies -X PUT -H 'Content-Type: application/json' \
+curl -s -b /tmp/invoice-upload.cookies -X PUT -H 'Content-Type: application/json' \
   -d '{"consigneeId":"consignee-a"}' http://127.0.0.1:8080/bookings/booking-a/consignee
 # Eligible branch-a + consignee-a: canUploadInvoice=true
-curl -s -b /tmp/safexpress.cookies -X POST http://127.0.0.1:8080/bookings/booking-a/invoice
-curl -s -b /tmp/safexpress.cookies -X PUT -H 'Content-Type: application/json' \
+curl -s -b /tmp/invoice-upload.cookies -X POST http://127.0.0.1:8080/bookings/booking-a/invoice
+curl -s -b /tmp/invoice-upload.cookies -X PUT -H 'Content-Type: application/json' \
   -d '{"branchId":"branch-b"}' http://127.0.0.1:8080/session/branch
-curl -s -b /tmp/safexpress.cookies http://127.0.0.1:8080/bookings/booking-a
+curl -s -b /tmp/invoice-upload.cookies http://127.0.0.1:8080/bookings/booking-a
 # canUploadInvoice=false: UI would hide the upload option after fetching this response
-curl -i -b /tmp/safexpress.cookies -X POST http://127.0.0.1:8080/bookings/booking-a/invoice
+curl -i -b /tmp/invoice-upload.cookies -X POST http://127.0.0.1:8080/bookings/booking-a/invoice
 # 403: upload re-evaluates current server selection, regardless of earlier eligibility
 ```
 

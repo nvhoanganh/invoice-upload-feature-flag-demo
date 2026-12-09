@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 version=3.9.9
-cache="${TMPDIR:-/tmp}/safexpress-build-tools"
+cache="${TMPDIR:-/tmp}/invoice-upload-build-tools"
 mkdir -p "$cache"
 if [ ! -x "$cache/apache-maven-$version/bin/mvn" ]; then
   url="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$version/apache-maven-$version-bin.tar.gz"
