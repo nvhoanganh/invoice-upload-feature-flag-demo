@@ -3,6 +3,7 @@ package demo;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.launchdarkly.sdk.EvaluationDetail;
@@ -84,6 +85,67 @@ class AppTest {
                 .header("userID", "u")
                 .header("BranchID", "b")
                 .param("consigneeGstIN", "g"))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(client);
+  }
+
+  @Test
+  void scanResolvesConsignmentAndRechecksEveryCall() throws Exception {
+    when(client.boolVariationDetail(eq("upload-invoice"), any(), eq(false)))
+        .thenReturn(EvaluationDetail.fromValue(true, 1, EvaluationReason.ruleMatch(0, "rule-a")))
+        .thenReturn(EvaluationDetail.fromValue(false, 0, EvaluationReason.fallthrough()));
+    var request =
+        post("/ScanInvoice")
+            .header("userID", "user-123")
+            .header("BranchID", "branch-a")
+            .param("consignmentID", "consignment-a")
+            .param("canUploadInvoice", "true")
+            .param("consigneeGstIN", "forged");
+    http.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.accepted").value(true));
+    http.perform(request)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.accepted").value(false))
+        .andExpect(jsonPath("$.reason.kind").value("FALLTHROUGH"));
+    ArgumentCaptor<LDContext> context = ArgumentCaptor.forClass(LDContext.class);
+    verify(client, times(2))
+        .boolVariationDetail(eq("upload-invoice"), context.capture(), eq(false));
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "reg-consignee-a", context.getValue().getIndividualContext("gstin").getKey());
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "reg-consigner-a", context.getValue().getIndividualContext("consignerGstin").getKey());
+  }
+
+  @Test
+  void scanFailsClosedOnSdkError() throws Exception {
+    when(client.boolVariationDetail(eq("upload-invoice"), any(), eq(false)))
+        .thenReturn(
+            EvaluationDetail.fromValue(
+                false, -1, EvaluationReason.error(EvaluationReason.ErrorKind.CLIENT_NOT_READY)));
+    http.perform(
+            post("/ScanInvoice")
+                .header("userID", "u")
+                .header("BranchID", "b")
+                .param("consignmentID", "consignment-a"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.accepted").value(false))
+        .andExpect(jsonPath("$.reason.errorKind").value("CLIENT_NOT_READY"));
+  }
+
+  @Test
+  void scanRejectsMissingIdentityAndUnknownOrBlankConsignment() throws Exception {
+    http.perform(post("/ScanInvoice").param("consignmentID", "consignment-a"))
+        .andExpect(status().isBadRequest());
+    http.perform(
+            post("/ScanInvoice")
+                .header("userID", "u")
+                .header("BranchID", "b")
+                .param("consignmentID", "unknown"))
+        .andExpect(status().isNotFound());
+    http.perform(
+            post("/ScanInvoice")
+                .header("userID", "u")
+                .header("BranchID", "b")
+                .param("consignmentID", " "))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(client);
   }
