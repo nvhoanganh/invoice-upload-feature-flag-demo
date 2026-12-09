@@ -1,6 +1,6 @@
 # Safexpress invoice upload: backend PoC
 
-Synthetic local demonstration, separate from the TnD migration. Spring Boot 3.4.13, Java 17+, LaunchDarkly Java server SDK 7.19.2. No live project changes are made by this project.
+Synthetic backend demonstration, separate from the TnD migration. Spring Boot 3.4.13, Java 17+, LaunchDarkly Java server SDK 7.19.2. No live project changes are made by this project.
 
 ## Run
 
@@ -11,10 +11,11 @@ cd safexpress-invoice-demo
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export PATH="$JAVA_HOME/bin:$PATH"
 ./mvnw package
+export LAUNCHDARKLY_SDK_KEY="<your-test-environment-sdk-key>"
 java -jar target/safexpress-invoice-demo-1.0.0.jar
 ```
 
-The small Maven launcher downloads Maven 3.9.9 from Maven Central into a temporary cache and verifies its published SHA-512 checksum. Initial build requires internet for dependencies. Default `LD_MODE=local` uses the real SDK with bundled `flags.json`, no credentials, no LaunchDarkly connection and no analytics transmission. After dependencies are cached the app itself can run offline. Bound to **127.0.0.1:8080**; set `PORT` to change it.
+The small Maven launcher downloads Maven 3.9.9 from Maven Central into a temporary cache and verifies its published SHA-512 checksum. Initial build requires internet for dependencies. The app connects to LaunchDarkly using `LAUNCHDARKLY_SDK_KEY`. Configure the flag below in the same environment as the key. Bound to **127.0.0.1:8080**; set `PORT` to change it.
 
 ## Show the flow
 
@@ -64,33 +65,28 @@ No per-request `identify()` is used. Without a selected consignee the result is 
 
 In a **test** environment, manually configure a Boolean flag `upload-invoice` with:
 
-1. Segment `eligible-branch`: include branch-kind key `branch-a` (fixture models this using a key rule).
+1. Segment `eligible-branch`: include branch-kind key `branch-a`.
 2. Segment `eligible-gstin`: include gstin-kind key `reg-opaque-a`.
 3. **One flag rule with two AND clauses**: branch context is in `eligible-branch` **AND** gstin context is in `eligible-gstin`; serve true.
 4. Default/fallthrough false; off variation false. Enable targeting to exercise the rule. No other true rules or individual targeting overrides.
 
-The bundled local file uses these same two segments and one AND rule. Staff identity is included for association; access authorization remains server code, independent of the flag.
+Staff identity is included for association; access authorization remains server code, independent of the flag. The SDK sends synthetic context/evaluation events to the environment selected by your SDK key. Missing key fails startup; missing flag or evaluation failure returns false. Never commit an SDK key.
 
-## Real SDK path (optional)
+## Read the code
 
-```sh
-export LD_MODE=real
-# Supply a TEST environment SDK key using your normal secret mechanism:
-read -s LAUNCHDARKLY_SDK_KEY; export LAUNCHDARKLY_SDK_KEY; echo
-java -jar target/safexpress-invoice-demo-1.0.0.jar
-```
-
-Never commit the key. Real mode connects to LaunchDarkly and sends synthetic context/evaluation events; use only a test environment with the rule above. Missing key fails startup. SDK initialization failure, missing flag or evaluation error returns the false fallback. No live environment was used to verify this path.
+- `LaunchDarklyConfig.java`: creates the single SDK client from the environment variable.
+- `InvoiceEligibility.java`: builds the user/branch/gstin context and evaluates `upload-invoice`.
+- `App.java`: synthetic staff and bookings, session handling, selection validation and HTTP endpoints. Both the booking response and upload endpoint use the same eligibility check.
 
 ## HTTP verification
 
-With the app running in default local mode:
+With the app running and your flag configured exactly as above:
 
 ```sh
 python3 scripts/http-check.py
 # Alternate port: BASE_URL=http://127.0.0.1:18080 python3 scripts/http-check.py
 ```
 
-Checks positive upload, all branch/registration combinations, missing selection, switching eligibility off, upload recheck with forged eligibility/GSTIN fields, unknown staff, unauthenticated access, unauthorized branch, booking ownership, booking branch restrictions, invalid consignee, missing booking and selection reset after re-login. These are real HTTP checks against the SDK-backed local fixture.
+Checks positive upload, all branch/registration combinations, missing selection, switching eligibility off, upload recheck with forged eligibility/GSTIN fields, unknown staff, unauthenticated access, unauthorized branch, booking ownership, booking branch restrictions, invalid consignee, missing booking and selection reset after re-login. The positive cases depend on your flag configuration. The connected flag path has not been verified with a live SDK key.
 
 Official references: [Java server SDK](https://launchdarkly.com/docs/sdk/server-side/java), [context configuration](https://launchdarkly.com/docs/sdk/features/context-config#java).

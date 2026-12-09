@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Black-box checks against a running local-fixture app. No third-party Python packages."""
+"""Black-box checks against a running app with the README flag and segments configured. No third-party Python packages."""
 import json, os, urllib.request, urllib.error, http.cookiejar
 base=os.environ.get('BASE_URL','http://127.0.0.1:8080')
 jar=http.cookiejar.CookieJar(); client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
