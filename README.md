@@ -1,5 +1,7 @@
 # Invoice upload feature flag demo
 
+Two independent examples: this README covers the Java backend. For the standalone React client SDK app, see [Web/UI](Web/UI/README.md).
+
 Spring Boot 3.4 / Java 17+ backend with one stateless endpoint. Supply your LaunchDarkly server SDK key and create the `upload-invoice` Boolean flag in the same environment.
 
 ## Run
