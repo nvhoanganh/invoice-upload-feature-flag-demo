@@ -3,12 +3,21 @@ import { Navigate, Route, Routes } from "react-router";
 import Home from "./Home";
 import Login from "./Login";
 import { users } from "./testData";
+import { AppProvider, useAppContext } from "./AppContext";
 import WorkspaceLayout from "./WorkspaceLayout";
 import "./style.css";
 
 export default function App() {
+  return (
+    <AppProvider>
+      <AppRoutes />
+    </AppProvider>
+  );
+}
+
+function AppRoutes() {
   const [selectedUser, setSelectedUser] = useState(users[0].key);
-  const [user, setUser] = useState(null);
+  const { user, signIn } = useAppContext();
 
   return (
     <Routes>
@@ -21,7 +30,7 @@ export default function App() {
             <Login
               selectedUser={selectedUser}
               onSelectUser={setSelectedUser}
-              onSignIn={setUser}
+              onSignIn={signIn}
             />
           )
         }
@@ -29,7 +38,7 @@ export default function App() {
       <Route
         element={
           user ? (
-            <WorkspaceLayout user={user} onSignOut={() => setUser(null)} />
+            <WorkspaceLayout />
           ) : (
             <Navigate to="/" replace />
           )

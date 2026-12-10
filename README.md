@@ -106,7 +106,8 @@ Change either query parameter or either header and call again to get a fresh eva
 ## Code and verification
 
 - `LaunchDarklyConfig.java`: creates the SDK client from `LAUNCHDARKLY_SDK_KEY`.
-- `App.java`: both endpoints, input validation, multi-context, and server SDK evaluation.
+- `App.java`: eligibility and scan endpoints.
+- `InvoiceEligibilityService.java`: validates each request and evaluates the flag with a fresh multi-context and the shared server SDK client.
 - `AppTest.java`: controller tests with a mocked SDK, covering context mapping, repeated scan checks, forged input, SDK errors and missing or blank inputs. No credentials required for tests.
 - `ScanHttpTest.java`: runs the scan contract against an embedded HTTP server, verifying that an earlier approval cannot bypass a later denial. LaunchDarkly is mocked.
 

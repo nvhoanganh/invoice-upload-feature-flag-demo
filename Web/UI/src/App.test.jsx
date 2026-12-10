@@ -9,7 +9,7 @@ import App from "./App";
 const sdk = vi.hoisted(() => ({
   context: null,
   override: null,
-  listeners: new Set(),
+  listeners: new Map(),
   delay: null,
   identify: vi.fn(),
   waitForInitialization: vi.fn(async () => {}),
@@ -18,28 +18,41 @@ const sdk = vi.hoisted(() => ({
 vi.mock("launchdarkly-js-client-sdk", () => ({
   initialize: vi.fn((id, context) => {
     sdk.context = context;
+    const selectionPanelEnabled = () =>
+      sdk.context.user?.key === "user-456" || sdk.context.branch?.key === "branch-c";
     return {
       waitForInitialization: sdk.waitForInitialization,
       close: sdk.close,
       identify: async (context) => {
         sdk.identify(context);
         if (sdk.delay) await sdk.delay;
+        const previous = selectionPanelEnabled();
         sdk.context = context;
+        const current = selectionPanelEnabled();
+        if (previous !== current) {
+          sdk.listeners.get("change:show-current-selection")?.forEach((listener) => listener(current));
+        }
       },
-      variationDetail: () => ({
+      variationDetail: (key) => ({
         value:
-          sdk.override ??
-          (sdk.context.branch.key === "branch-a" &&
-            sdk.context.gstin?.key === "reg-consignee-a"),
+          key === "show-current-selection"
+            ? selectionPanelEnabled()
+            : sdk.override ??
+              (sdk.context.branch?.key === "branch-a" &&
+                sdk.context.gstin?.key === "reg-consignee-a"),
         reason: { kind: "RULE_MATCH" },
       }),
-      on: (event, listener) => sdk.listeners.add(listener),
-      off: (event, listener) => sdk.listeners.delete(listener),
+      on: (event, listener) => {
+        if (!sdk.listeners.has(event)) sdk.listeners.set(event, new Set());
+        sdk.listeners.get(event).add(listener);
+      },
+      off: (event, listener) => sdk.listeners.get(event)?.delete(listener),
     };
   }),
 }));
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.stubEnv("VITE_LAUNCHDARKLY_CLIENT_SIDE_ID", "test-client-id");
   sdk.context = null;
   sdk.override = null;
@@ -92,7 +105,10 @@ test("login selects predefined user; missing consigner hides scan even if flag t
   await user.click(screen.getByRole("button", { name: /Continue/ }));
   await screen.findByText("Connected");
   expect(sdk.context.user.key).toBe("user-456");
-  expect(sdk.identify).toHaveBeenCalledExactlyOnceWith({
+  expect(screen.getByText("CURRENT SELECTION")).toBeTruthy();
+  expect(sdk.identify).toHaveBeenCalledTimes(2);
+  expect(sdk.identify).toHaveBeenNthCalledWith(1, { kind: "user", anonymous: true });
+  expect(sdk.identify).toHaveBeenNthCalledWith(2, {
     kind: "multi",
     user: { key: "user-456" },
     branch: { key: "branch-a" },
@@ -106,12 +122,14 @@ test("login selects predefined user; missing consigner hides scan even if flag t
 
 test("eligible selection shows scan; branch and consignee changes hide it", async () => {
   const user = await login();
+  await screen.findByText("Connected");
+  expect(screen.queryByText("CURRENT SELECTION")).toBeNull();
   expect(Array.from(screen.getByLabelText("Active branch").options, (option) => option.value))
     .toEqual(["branch-a", "branch-b"]);
   await enable(user);
   expect(sdk.context.gstin.key).toBe("reg-consignee-a");
   expect(sdk.context.consignerGstin.key).toBe("reg-consigner-b");
-  expect(sdk.identify).toHaveBeenCalledTimes(3);
+  expect(sdk.identify).toHaveBeenCalledTimes(4);
   expect(sdk.identify).toHaveBeenLastCalledWith({
     kind: "multi",
     user: { key: "user-123" },
@@ -130,7 +148,7 @@ test("eligible selection shows scan; branch and consignee changes hide it", asyn
   );
   await user.selectOptions(screen.getByLabelText("Active branch"), "branch-b");
   await waitFor(() => expect(sdk.context.branch.key).toBe("branch-b"));
-  expect(sdk.identify).toHaveBeenCalledTimes(4);
+  expect(sdk.identify).toHaveBeenCalledTimes(5);
   expect(screen.queryByRole("button", { name: /Scan Invoice/ })).toBeNull();
   await user.selectOptions(screen.getByLabelText("Active branch"), "branch-a");
   await screen.findByRole("button", { name: /Scan Invoice/ });
@@ -159,17 +177,32 @@ test("pending context updates hide old eligibility and newest selection wins", a
   expect(screen.queryByRole("button", { name: /Scan Invoice/ })).toBeNull();
 });
 
-test("live flag change hides scan and sign-out closes client", async () => {
+test("live flag change hides scan and sign-out restores the anonymous context", async () => {
   const user = await login();
   await enable(user);
   await act(async () => {
     sdk.override = false;
-    sdk.listeners.forEach((listener) => listener());
+    sdk.listeners.get("change:upload-invoice")?.forEach((listener) => listener());
   });
   expect(screen.queryByRole("button", { name: /Scan Invoice/ })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Sign out" }));
   expect(screen.getByLabelText("Staff member")).toBeTruthy();
-  expect(sdk.close).toHaveBeenCalledOnce();
+  await waitFor(() => expect(sdk.identify).toHaveBeenLastCalledWith({
+    kind: "user", anonymous: true,
+  }));
+  expect(sessionStorage.getItem("invoice-desk-session")).toBeNull();
+  expect(sdk.close).not.toHaveBeenCalled();
+
+  sdk.identify.mockClear();
+  await user.click(screen.getByRole("button", { name: /Continue/ }));
+  await screen.findByText("Connected");
+  expect(screen.getByLabelText("Consignee GSTIN").value).toBe("");
+  expect(screen.getByLabelText("Consigner GSTIN").value).toBe("");
+  expect(sdk.identify).toHaveBeenCalledExactlyOnceWith({
+    kind: "multi",
+    user: { key: "user-123" },
+    branch: { key: "branch-a" },
+  });
 });
 
 test("without client-side ID scan stays hidden and setup message is shown", async () => {
@@ -230,9 +263,11 @@ test("changing branch cancels pending scan and ignores stale success", async () 
   expect(screen.getByRole("button", { name: "Validating…" }).disabled).toBe(
     true,
   );
+  expect(screen.getByLabelText("Consigner GSTIN").disabled).toBe(true);
   const signal = fetch.mock.calls[0][1].signal;
   await user.selectOptions(screen.getByLabelText("Active branch"), "branch-b");
   expect(signal.aborted).toBe(true);
+  expect(screen.getByLabelText("Consigner GSTIN").disabled).toBe(false);
   await act(async () => {
     finish({
       ok: true,
@@ -241,4 +276,30 @@ test("changing branch cancels pending scan and ignores stale success", async () 
     });
   });
   expect(screen.queryByText(/Demo scan complete/)).toBeNull();
+});
+
+test("reload restores the demo user and branch without restoring GSTINs", async () => {
+  const user = await login("user-456");
+  await enable(user);
+  await user.selectOptions(screen.getByLabelText("Active branch"), "branch-c");
+  await waitFor(() => expect(sdk.context.branch.key).toBe("branch-c"));
+  cleanup();
+  expect(sdk.close).toHaveBeenCalledOnce();
+  sdk.identify.mockClear();
+
+  render(
+    <MemoryRouter initialEntries={["/home"]}>
+      <App />
+    </MemoryRouter>,
+  );
+
+  await screen.findByText("Connected");
+  expect(screen.getByLabelText("Active branch").value).toBe("branch-c");
+  expect(screen.getByLabelText("Consignee GSTIN").value).toBe("");
+  expect(screen.getByLabelText("Consigner GSTIN").value).toBe("");
+  expect(sdk.identify).toHaveBeenCalledExactlyOnceWith({
+    kind: "multi",
+    user: { key: "user-456" },
+    branch: { key: "branch-c" },
+  });
 });

@@ -49,10 +49,21 @@ The multi-context contains:
 
 The context includes each registration kind once it is selected. The scan button stays hidden until both GSTINs are selected. The existing four-input `GET /CanUploadInvoice` example remains available separately.
 
+### Current Selection panel
+
+The browser reads `show-current-selection` from the shared SDK context. Create a client-side Boolean flag with false as the default and off variation. Add two separate rules that serve true:
+
+- The `user` context key is `user-456` (Sam Taylor).
+- The `branch` context key is `branch-c` (Branch C).
+
+Either rule is enough. The panel does not require a GSTIN selection or call `identify()` itself.
+
 ## Read the code
 
-- `src/App.jsx`: predefined options, both screens, and the scan handler. Comments explain the presentation gate, server check and cancellation of stale requests.
-- `src/useInvoiceFlag.js`: initializes one client on sign-in, calls `identify()` after sign-in and when the branch or either GSTIN changes, listens for live flag changes, and closes on sign-out. Pending/failed evaluations hide the button. Context changes are serialized to avoid stale results.
+- `src/AppContext.jsx`: holds the signed-in user, active branch, and selected GSTINs and identifies the shared LaunchDarkly context. The demo stores the user and branch in tab-scoped `sessionStorage` and clears them on sign-out.
+- `src/Home.jsx`: renders the GSTIN selectors and handles the scan, including cancellation when a selection changes.
+- `src/launchDarklySession.js`: serializes identification for the anonymous login screen, the signed-in workspace, and selection changes. Sign-out identifies the anonymous context again.
+- `src/useBooleanFlag.js`: reads and subscribes to Boolean flags by key from the shared context.
 - `src/scanInvoice.js`: sends the scan request; no client eligibility Boolean is transmitted.
 - `vite.config.js`: development proxy to Spring Boot.
 - `src/App.test.jsx`: mocked SDK/API tests for context mapping, live flag events, server approval/denial, network failure and stale response cancellation.

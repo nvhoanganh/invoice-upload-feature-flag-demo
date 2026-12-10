@@ -1,29 +1,26 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { useOutletContext } from "react-router";
+import React, { useEffect, useRef, useState } from "react";
 import { scanInvoice } from "./scanInvoice";
 import { branches, consignees, consigners } from "./testData";
-import { useInvoiceFlag } from "./useInvoiceFlag";
+import { useBooleanFlag } from "./useBooleanFlag";
+import { useAppContext } from "./AppContext";
 
 export default function Home() {
-  const { user, branch } = useOutletContext();
-  const [consignee, setConsignee] = useState("");
-  const [consigner, setConsigner] = useState("");
+  const { user, branch, consignee, consigner, setConsignee, setConsigner } = useAppContext();
+  const hasRegistrations = Boolean(consignee && consigner);
+  const { enabled: uploadInvoice, status } = useBooleanFlag("upload-invoice");
+  const { enabled: showCurrentSelection } = useBooleanFlag("show-current-selection");
+  const allowed = hasRegistrations && uploadInvoice;
   const [message, setMessage] = useState("");
   const [checking, setChecking] = useState(false);
   const request = useRef(null);
 
   // Abort on selection changes/sign-out so an old response cannot update the new screen.
-  const clearScan = useCallback(() => {
-    request.current?.abort();
+  useEffect(() => {
     request.current = null;
     setChecking(false);
     setMessage("");
-  }, []);
-
-  useLayoutEffect(() => {
-    clearScan();
     return () => request.current?.abort();
-  }, [branch, clearScan]);
+  }, [branch, consignee, consigner]);
 
   async function handleScan() {
     if (!allowed || checking) return;
@@ -60,16 +57,6 @@ export default function Home() {
     }
   }
 
-  // The browser flag controls presentation only; the server is the final scan gate.
-  const context = {
-    kind: "multi",
-    user: { key: user.key },
-    branch: { key: branch },
-    ...(consignee ? { gstin: { key: consignee } } : {}),
-    ...(consigner ? { consignerGstin: { key: consigner } } : {}),
-  };
-  const hasRegistrations = Boolean(consignee && consigner);
-  const { allowed, status } = useInvoiceFlag(context, hasRegistrations);
   return (
     <>
       <div className="breadcrumb">
@@ -98,10 +85,8 @@ export default function Home() {
           <select
             id="consigner"
             value={consigner}
-            onChange={(event) => {
-              clearScan();
-              setConsigner(event.target.value);
-            }}
+            disabled={checking}
+            onChange={(event) => setConsigner(event.target.value)}
           >
             <option value="">Select a consigner</option>
             {consigners.map((item) => (
@@ -114,10 +99,7 @@ export default function Home() {
           <select
             id="consignee"
             value={consignee}
-            onChange={(event) => {
-              clearScan();
-              setConsignee(event.target.value);
-            }}
+            onChange={(event) => setConsignee(event.target.value)}
           >
             <option value="">Select a consignee</option>
             {consignees.map((item) => (
@@ -155,31 +137,33 @@ export default function Home() {
               {message}
             </p>
           )}
-        </section>
-        <aside className="card summary">
-          <span className="eyebrow">CURRENT SELECTION</span>
-          <h2>Ready for your next step</h2>
-          <dl>
-            <dt>Staff</dt>
-            <dd>{user.name}</dd>
-            <dt>Branch</dt>
-            <dd>{branches.find((item) => item.key === branch).name}</dd>
-            <dt>Consigner</dt>
-            <dd>
-              {consigners.find((item) => item.key === consigner)?.name ||
-                "Not selected"}
-            </dd>
-            <dt>Consignee</dt>
-            <dd>
-              {consignees.find((item) => item.key === consignee)?.name ||
-                "Not selected"}
-            </dd>
-          </dl>
           <div className="connection" role="status">
             <span className={status === "Connected" ? "dot online" : "dot"} />
             {status}
           </div>
-        </aside>
+        </section>
+        {showCurrentSelection && (
+          <aside className="card summary">
+            <span className="eyebrow">CURRENT SELECTION</span>
+            <h2>Ready for your next step</h2>
+            <dl>
+              <dt>Staff</dt>
+              <dd>{user.name}</dd>
+              <dt>Branch</dt>
+              <dd>{branches.find((item) => item.key === branch).name}</dd>
+              <dt>Consigner</dt>
+              <dd>
+                {consigners.find((item) => item.key === consigner)?.name ||
+                  "Not selected"}
+              </dd>
+              <dt>Consignee</dt>
+              <dd>
+                {consignees.find((item) => item.key === consignee)?.name ||
+                  "Not selected"}
+              </dd>
+            </dl>
+          </aside>
+        )}
       </div>
     </>
   );
