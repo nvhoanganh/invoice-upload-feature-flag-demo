@@ -1,6 +1,6 @@
 # Invoice Desk — React UI with server scan validation
 
-The React UI uses the LaunchDarkly client-side JavaScript SDK v3 to show or hide Scan Invoice. Clicking the button calls the Java backend, which independently checks LaunchDarkly with its server SDK before approving the simulated scan.
+The React UI uses the LaunchDarkly React Web SDK v4 to show or hide Scan Invoice. Clicking the button calls the Java backend, which independently checks LaunchDarkly with its server SDK before approving the simulated scan.
 
 ## Run
 
@@ -62,8 +62,8 @@ Either rule is enough. The panel does not require a GSTIN selection or call `ide
 
 - `src/AppContext.jsx`: holds the signed-in user, active branch, and selected GSTINs and identifies the shared LaunchDarkly context. The demo stores the user and branch in tab-scoped `sessionStorage` and clears them on sign-out.
 - `src/Home.jsx`: renders the GSTIN selectors and handles the scan, including cancellation when a selection changes.
-- `src/launchDarklySession.js`: serializes identification for the anonymous login screen, the signed-in workspace, and selection changes. Sign-out identifies the anonymous context again.
-- `src/useBooleanFlag.js`: reads and subscribes to Boolean flags by key from the shared context.
+- `src/main.jsx`: creates one LaunchDarkly React SDK provider for the app.
+- Home reads the Current Selection flag with `useBoolVariation` and the scan flag with `useBoolVariationDetail`. The React SDK manages live subscriptions.
 - `src/scanInvoice.js`: sends the scan request; no client eligibility Boolean is transmitted.
 - `vite.config.js`: development proxy to Spring Boot.
 - `src/App.test.jsx`: mocked SDK/API tests for context mapping, live flag events, server approval/denial, network failure and stale response cancellation.

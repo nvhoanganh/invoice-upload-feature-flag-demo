@@ -1,15 +1,33 @@
+import { useBoolVariation, useBoolVariationDetail } from "@launchdarkly/react-sdk";
 import React, { useEffect, useRef, useState } from "react";
 import { scanInvoice } from "./scanInvoice";
 import { branches, consignees, consigners } from "./testData";
-import { useBooleanFlag } from "./useBooleanFlag";
 import { useAppContext } from "./AppContext";
 
 export default function Home() {
-  const { user, branch, consignee, consigner, setConsignee, setConsigner } = useAppContext();
+  return import.meta.env.VITE_LAUNCHDARKLY_CLIENT_SIDE_ID
+    ? <FlaggedHome />
+    : <InvoiceHome />;
+}
+
+function FlaggedHome() {
+  const { flagsReady } = useAppContext();
+  const uploadInvoice = useBoolVariationDetail("upload-invoice", false);
+  const showCurrentSelection = useBoolVariation("show-current-selection", false);
+  return (
+    <InvoiceHome
+      canScan={flagsReady && uploadInvoice.value}
+      showCurrentSelection={flagsReady && showCurrentSelection}
+      flagError={flagsReady && uploadInvoice.reason?.kind === "ERROR" ? uploadInvoice.reason.errorKind : null}
+    />
+  );
+}
+
+function InvoiceHome({ canScan = false, showCurrentSelection = false, flagError = null }) {
+  const { user, branch, consignee, consigner, setConsignee, setConsigner, flagStatus } = useAppContext();
   const hasRegistrations = Boolean(consignee && consigner);
-  const { enabled: uploadInvoice, status } = useBooleanFlag("upload-invoice");
-  const { enabled: showCurrentSelection } = useBooleanFlag("show-current-selection");
-  const allowed = hasRegistrations && uploadInvoice;
+  const allowed = hasRegistrations && canScan;
+  const status = flagError ? `Flag unavailable: ${flagError}` : flagStatus;
   const [message, setMessage] = useState("");
   const [checking, setChecking] = useState(false);
   const request = useRef(null);

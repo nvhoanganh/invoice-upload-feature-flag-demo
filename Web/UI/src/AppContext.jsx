@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { startLaunchDarklySession } from "./launchDarklySession";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { useInitializationStatus, useLDClient } from "@launchdarkly/react-sdk";
 import { branches, users } from "./testData";
 
 const AppContext = createContext(null);
@@ -39,47 +39,16 @@ function restoreWorkspace() {
 
 export function AppProvider({ children }) {
   const [workspace, setWorkspace] = useState(restoreWorkspace);
-  const [flagSession, setFlagSession] = useState(null);
   const [identification, setIdentification] = useState(null);
-  const initialWorkspace = useRef(workspace);
+  const clientSideId = import.meta.env.VITE_LAUNCHDARKLY_CLIENT_SIDE_ID;
   const user = workspace?.user ?? null;
   const branch = workspace?.branch;
   const signature = JSON.stringify(workspaceContext(workspace));
-  const currentIdentification =
-    identification?.session === flagSession && identification.signature === signature
-      ? identification
-      : null;
-  const flagContext = currentIdentification?.ready ? signature : null;
-  const flagStatus = flagSession
+  const currentIdentification = identification?.signature === signature ? identification : null;
+  const flagsReady = Boolean(currentIdentification?.ready);
+  const flagStatus = clientSideId
     ? currentIdentification?.status ?? "Checking availability…"
     : "Set VITE_LAUNCHDARKLY_CLIENT_SIDE_ID to connect";
-
-  // Start one client for all routes. A restored session starts with its saved
-  // user and branch; the login screen starts anonymously.
-  useEffect(() => {
-    const clientSideId = import.meta.env.VITE_LAUNCHDARKLY_CLIENT_SIDE_ID;
-    if (!clientSideId) return;
-    const session = startLaunchDarklySession(workspaceContext(initialWorkspace.current), clientSideId);
-    setFlagSession(session);
-    return () => session.close();
-  }, []);
-
-  // Update the shared SDK context once for all flag consumers.
-  useEffect(() => {
-    if (!flagSession) return;
-    let active = true;
-    const publish = (ready, status) => {
-      if (active) setIdentification({ session: flagSession, signature, ready, status });
-    };
-
-    flagSession.identify(signature, () => active)
-      .then(() => publish(true, "Connected"))
-      .catch(() => publish(false, "Unable to connect to LaunchDarkly"));
-
-    return () => {
-      active = false;
-    };
-  }, [flagSession, signature]);
 
   useEffect(() => {
     try {
@@ -112,8 +81,7 @@ export function AppProvider({ children }) {
       value={{
         ...workspace,
         user,
-        flagSession,
-        flagContext,
+        flagsReady,
         flagStatus,
         signIn,
         signOut: () => setWorkspace(null),
@@ -122,9 +90,42 @@ export function AppProvider({ children }) {
         setConsigner: (consigner) => setWorkspace((current) => current && { ...current, consigner }),
       }}
     >
+      {clientSideId && (
+        <LaunchDarklyContextSync signature={signature} onIdentification={setIdentification} />
+      )}
       {children}
     </AppContext.Provider>
   );
+}
+
+function LaunchDarklyContextSync({ signature, onIdentification }) {
+  const client = useLDClient();
+  const { status: initializationStatus } = useInitializationStatus();
+
+  // Keep identity updates in one place. The React SDK handles flag subscriptions.
+  useEffect(() => {
+    if (initializationStatus === "failed" || initializationStatus === "timeout") {
+      onIdentification({ signature, ready: false, status: "Unable to connect to LaunchDarkly" });
+    }
+    if (initializationStatus !== "complete") return;
+
+    let active = true;
+    client.identify(JSON.parse(signature), { sheddable: true }).then(({ status }) => {
+      if (!active) return;
+      const ready = status === "completed";
+      onIdentification({
+        signature,
+        ready,
+        status: ready ? "Connected" : "Unable to connect to LaunchDarkly",
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [client, initializationStatus, onIdentification, signature]);
+
+  return null;
 }
 
 export function useAppContext() {

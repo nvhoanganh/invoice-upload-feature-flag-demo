@@ -9,47 +9,50 @@ import App from "./App";
 const sdk = vi.hoisted(() => ({
   context: null,
   override: null,
-  listeners: new Map(),
   delay: null,
+  listeners: new Set(),
   identify: vi.fn(),
-  waitForInitialization: vi.fn(async () => {}),
-  close: vi.fn(),
 }));
-vi.mock("launchdarkly-js-client-sdk", () => ({
-  initialize: vi.fn((id, context) => {
-    sdk.context = context;
-    const selectionPanelEnabled = () =>
-      sdk.context.user?.key === "user-456" || sdk.context.branch?.key === "branch-c";
-    return {
-      waitForInitialization: sdk.waitForInitialization,
-      close: sdk.close,
-      identify: async (context) => {
-        sdk.identify(context);
-        if (sdk.delay) await sdk.delay;
-        const previous = selectionPanelEnabled();
-        sdk.context = context;
-        const current = selectionPanelEnabled();
-        if (previous !== current) {
-          sdk.listeners.get("change:show-current-selection")?.forEach((listener) => listener(current));
-        }
-      },
-      variationDetail: (key) => ({
-        value:
-          key === "show-current-selection"
-            ? selectionPanelEnabled()
-            : sdk.override ??
-              (sdk.context.branch?.key === "branch-a" &&
-                sdk.context.gstin?.key === "reg-consignee-a"),
-        reason: { kind: "RULE_MATCH" },
-      }),
-      on: (event, listener) => {
-        if (!sdk.listeners.has(event)) sdk.listeners.set(event, new Set());
-        sdk.listeners.get(event).add(listener);
-      },
-      off: (event, listener) => sdk.listeners.get(event)?.delete(listener),
-    };
-  }),
-}));
+
+vi.mock("@launchdarkly/react-sdk", () => {
+  const client = {
+    async identify(context) {
+      sdk.identify(context);
+      if (sdk.delay) await sdk.delay;
+      sdk.context = context;
+      sdk.listeners.forEach((listener) => listener());
+      return { status: "completed" };
+    },
+  };
+
+  function useBoolVariationDetail(key, fallback) {
+    function evaluate() {
+      const context = sdk.context;
+      if (!context) return { value: fallback };
+      const value = key === "show-current-selection"
+        ? context.user?.key === "user-456" || context.branch?.key === "branch-c"
+        : sdk.override ??
+          (context.branch?.key === "branch-a" && context.gstin?.key === "reg-consignee-a");
+      return { value, reason: { kind: "RULE_MATCH" } };
+    }
+
+    const [detail, setDetail] = React.useState(evaluate);
+    React.useEffect(() => {
+      const update = () => setDetail(evaluate());
+      sdk.listeners.add(update);
+      update();
+      return () => sdk.listeners.delete(update);
+    }, [key, fallback]);
+    return detail;
+  }
+
+  return {
+    useLDClient: () => client,
+    useInitializationStatus: () => ({ status: "complete" }),
+    useBoolVariationDetail,
+    useBoolVariation: (key, fallback) => useBoolVariationDetail(key, fallback).value,
+  };
+});
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -182,7 +185,7 @@ test("live flag change hides scan and sign-out restores the anonymous context", 
   await enable(user);
   await act(async () => {
     sdk.override = false;
-    sdk.listeners.get("change:upload-invoice")?.forEach((listener) => listener());
+    sdk.listeners.forEach((listener) => listener());
   });
   expect(screen.queryByRole("button", { name: /Scan Invoice/ })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -191,7 +194,6 @@ test("live flag change hides scan and sign-out restores the anonymous context", 
     kind: "user", anonymous: true,
   }));
   expect(sessionStorage.getItem("invoice-desk-session")).toBeNull();
-  expect(sdk.close).not.toHaveBeenCalled();
 
   sdk.identify.mockClear();
   await user.click(screen.getByRole("button", { name: /Continue/ }));
@@ -284,7 +286,6 @@ test("reload restores the demo user and branch without restoring GSTINs", async 
   await user.selectOptions(screen.getByLabelText("Active branch"), "branch-c");
   await waitFor(() => expect(sdk.context.branch.key).toBe("branch-c"));
   cleanup();
-  expect(sdk.close).toHaveBeenCalledOnce();
   sdk.identify.mockClear();
 
   render(
