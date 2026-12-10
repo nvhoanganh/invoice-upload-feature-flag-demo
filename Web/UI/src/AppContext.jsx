@@ -110,7 +110,9 @@ function LaunchDarklyContextSync({ signature, onIdentification }) {
     if (initializationStatus !== "complete") return;
 
     let active = true;
-    client.identify(JSON.parse(signature), { sheddable: true }).then(({ status }) => {
+    // Apply the selected user, branch, and GSTINs to the shared SDK client.
+    // Show flag results once identification completes for this context.
+    client.identify(JSON.parse(signature)).then(({ status }) => {
       if (!active) return;
       const ready = status === "completed";
       onIdentification({
