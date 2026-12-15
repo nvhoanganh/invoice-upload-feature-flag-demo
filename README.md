@@ -1,6 +1,6 @@
 # Invoice upload feature flag demo
 
-This README covers the Java API. The [React UI](Web/UI/README.md) uses a client-side SDK for button visibility and calls the backend for the final Scan Invoice decision.
+This README covers the Java API. The [Angular UI](Web/UI/README.md) uses a client-side SDK for button visibility and calls the backend for the final Scan Invoice decision.
 
 Spring Boot 3.4 / Java 17+ backend with stateless eligibility and scan-validation endpoints. Supply your LaunchDarkly server SDK key and create the `upload-invoice` Boolean flag in the same environment.
 
@@ -20,15 +20,15 @@ Set `LAUNCHDARKLY_SDK_KEY` in the root `.env` as a shell assignment or export it
 
 The Maven wrapper downloads Maven and the build dependencies. The API listens on port `8080`. Use [invoice-api.rest](invoice-api.rest) with the VS Code REST Client extension to send sample requests.
 
-### Terminal 2 · React frontend
+### Terminal 2 · Angular frontend
 
-Use Node.js 22.12+ (22 LTS) or 24+ (24 LTS). From the repository root, run:
+Use Node.js 22.22.3+ (22 LTS), 24.15+ (24 LTS), or 26+. From the repository root, run:
 
 ```sh
 [ -f Web/UI/.env ] || cp Web/UI/.env.example Web/UI/.env
 ```
 
-Set `VITE_LAUNCHDARKLY_CLIENT_SIDE_ID` in `Web/UI/.env` to the public client-side ID from the same LaunchDarkly environment as the backend SDK key. Then run:
+Set `LAUNCHDARKLY_CLIENT_SIDE_ID` in `Web/UI/.env` to the public client-side ID from the same LaunchDarkly environment as the backend SDK key. Then run:
 
 From the repository root, run:
 
@@ -36,7 +36,7 @@ From the repository root, run:
 ./runbfrontend.sh
 ```
 
-The script installs the frontend dependencies if Vite is missing. Open [Invoice Desk](http://127.0.0.1:5173/) using the URL printed by Vite if it chooses a different port. Vite forwards scan requests to the Java API. Keep the server SDK key in the root `.env`.
+The script syncs frontend dependencies for the current branch with `npm ci`. Open [Invoice Desk](http://127.0.0.1:5173/) using `./runbfrontend.sh --port 5174` if that port is occupied. Angular forwards scan requests to the Java API. Keep the server SDK key in the root `.env`.
 
 Press **Ctrl+C** in each terminal to stop its service.
 

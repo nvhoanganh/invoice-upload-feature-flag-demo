@@ -6,3 +6,8 @@ node_modules/
 dist/
 .env.*
 !.env.example
+
+# Angular build cache and local public-ID generation.
+.angular/
+Web/UI/src/environments/environment.generated.ts
+.tools/

@@ -1,18 +1,12 @@
 #!/bin/sh
 set -eu
-
 cd "$(dirname "$0")"
-
-# Prefer the project-local Node runtime when available (no global shell change needed).
+# Optional project-local Node runtime; otherwise use a supported Node on PATH.
 if [ -x .tools/node_modules/node/bin/node ]; then
   PATH="$PWD/.tools/node_modules/node/bin:$PATH"
   export PATH
 fi
-
 cd Web/UI
-
-if [ ! -x node_modules/.bin/vite ]; then
-  npm ci
-fi
-
-exec npm run dev -- "$@"
+# Always sync after switching between the React and Angular branches.
+npm ci
+exec npm start -- "$@"

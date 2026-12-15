@@ -370,3 +370,6 @@ footer {
   cursor: wait;
   opacity: 0.65;
 }
+app-root, app-login, app-workspace, app-home, app-navigation-bar, app-registration-selector { display: block; }
+app-registration-selector + app-registration-selector { margin-top: 22px; }
+.grid.without-summary { grid-template-columns: 1fr; }

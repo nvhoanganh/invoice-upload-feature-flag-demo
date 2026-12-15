@@ -1,0 +1,29 @@
+name: Angular invoice demo
+on:
+  push:
+    branches: [angular-launchdarkly-sdk]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+          cache: npm
+          cache-dependency-path: Web/UI/package-lock.json
+      - run: npm ci
+        working-directory: Web/UI
+      - run: npm test
+        working-directory: Web/UI
+      - run: npm run build
+        working-directory: Web/UI
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: ./mvnw -B test
